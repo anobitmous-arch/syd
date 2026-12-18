@@ -1,17 +1,14 @@
 name: bertcrypto
 
 services:
-  # SYD APAGADO 2026-09-26 (decisión Bertys: guardar hasta tener cartera de clientes).
-  # Dump + volumen en ~/backups/syd/. Volumen syd_pgdata se CONSERVA.
-  # Reactivar: docker compose --profile syd up -d syd_postgres  (y devolver depends_on a web)
+  # SYD reactivado 2026-12-18. Secretos en .env (fuera de git).
   syd_postgres:
-    profiles: ["syd"]
     image: postgres:15
     container_name: syd_postgres
-    restart: "no"
+    restart: unless-stopped
     environment:
       POSTGRES_USER: syd_user
-      POSTGRES_PASSWORD: syd_password
+      POSTGRES_PASSWORD: ${SYD_DB_PASSWORD:?}
       POSTGRES_DB: syd_campus
     mem_limit: 512m
     memswap_limit: 512m
@@ -31,18 +28,21 @@ services:
       - PORT=5177
       - BERTRADER_KEY=${BERTRADER_KEY:-}
       - BERTRADER_COOKIE_SECRET=${BERTRADER_COOKIE_SECRET:-}
-      - SYD_DATABASE_URL=postgresql://syd_user:syd_password@syd_postgres:5432/syd_campus
-      - SYD_JWT_SECRET=ea69bbf5c04b162dfe21dbacb237eaed5c4c0c1fb9837792bed887321d9457c8cdf801ae761ec97d8c3585aaf546b7f14bd8861dd1cf013ed919537759257d75
-      - SYD_NEWS_SECRET=1bfdc3011278d1a1c30fcced4400328580b0235b3742239d85d16132297f4fe0
+      - SYD_DATABASE_URL=postgresql://syd_user:${SYD_DB_PASSWORD:?}@syd_postgres:5432/syd_campus
+      - NODE_ENV=production
+      - SYD_JWT_SECRET=${SYD_JWT_SECRET:?}
+      - SYD_NEWS_SECRET=${SYD_NEWS_SECRET:?}
+      - SYD_INVITE_CODE=${SYD_INVITE_CODE:?}
       - SMTP_HOST=mailserver
       - SMTP_PORT=587
       - SMTP_USER=syd@bertcrypto.com
-      - SMTP_PASS=SydAdminMail123.+
+      - SMTP_PASS=${SYD_SMTP_PASS:?}
     volumes:
       - ./data:/app/data:ro
       - /home/debian/data/hl-recorder/flow:/app/flow:ro
       - ./gex:/app/gex
       - ./journal:/app/journal
+      - ./berto-data:/app/berto-data
     networks:
       - traefik-proxy
       - bertcrypto_net

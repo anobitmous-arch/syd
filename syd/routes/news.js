@@ -41,6 +41,7 @@ router.get('/latest', async (req, res) => {
     const { rows } = await db.query(
       `SELECT id, title, summary, url, created_at
        FROM crypto_news
+       WHERE created_at > NOW() - INTERVAL '3 days'
        ORDER BY created_at DESC
        LIMIT 5`
     );

@@ -143,19 +143,7 @@ async function renderProfile(progress, poleData, referralData) {
     : 'Hoy';
 
   // Campaign progress
-  let campProgress = [];
-  if (poleData?.campaigns?.length) {
-    // Fetch all missions per campaign to calculate % complete
-    const campData = await Promise.all(
-      poleData.campaigns.map(c => syd.campaign(c.id).catch(() => ({ missions: [] })))
-    );
-    campProgress = poleData.campaigns.map((c, i) => {
-      const missions = campData[i].missions || [];
-      const missionIds = missions.map(m => m.id);
-      const done = new Set(progress.filter(p => missionIds.includes(p.mission_id)).map(p => p.mission_id)).size;
-      return { name: c.name, done, total: missions.length };
-    }).filter(c => c.total > 0);
-  }
+  const campProgress = await syd.path().catch(() => []);
 
   // Recent history (last 10)
   const recent = [...progress].sort((a,b) => new Date(b.end_time) - new Date(a.end_time)).slice(0, 10);
@@ -168,10 +156,10 @@ async function renderProfile(progress, poleData, referralData) {
         <div class="hero-name">${currentUser.avatar_name || 'Sin avatar'}</div>
         <div class="hero-sub">${currentUser.username} · Miembro desde ${memberSince}</div>
         <div class="badges">
-          <span class="badge" style="border-color:${m.color};color:${m.color}">Polo ${m.name}</span>
+          <span class="badge" style="border-color:${m.color};color:${m.color}">${m.name}</span>
           <span class="badge" style="border-color:rgba(255,255,255,.15);color:var(--muted)">Nivel ${level}</span>
-          ${totalSubs >= 10 ? `<span class="badge" style="border-color:var(--green);color:var(--green)">10 misiones ✓</span>` : ''}
-          ${totalSubs >= 25 ? `<span class="badge" style="border-color:var(--blue);color:var(--blue)">25 misiones ✓</span>` : ''}
+          ${totalSubs >= 10 ? `<span class="badge" style="border-color:var(--green);color:var(--green)">10 lecciones ✓</span>` : ''}
+          ${totalSubs >= 25 ? `<span class="badge" style="border-color:var(--blue);color:var(--blue)">25 lecciones ✓</span>` : ''}
         </div>
       </div>
       <div class="hero-xp">
@@ -195,11 +183,11 @@ async function renderProfile(progress, poleData, referralData) {
       </div>
       <div class="stat-card">
         <div class="stat-num" style="color:var(--green)">${totalSubs}</div>
-        <div class="stat-label">Submissions completadas</div>
+        <div class="stat-label">Lecciones completadas</div>
       </div>
       <div class="stat-card">
         <div class="stat-num" style="color:var(--blue)">${uniqueMissions}</div>
-        <div class="stat-label">Misiones iniciadas</div>
+        <div class="stat-label">Temas empezados</div>
       </div>
       <div class="stat-card">
         <div class="stat-num" style="color:var(--purple)">${level}</div>
@@ -210,9 +198,9 @@ async function renderProfile(progress, poleData, referralData) {
     <!-- CAMPAIGN PROGRESS -->
     ${campProgress.length ? `
     <button class="syd-m-section-toggle" onclick="toggleSection(this,'prog-collapse')">
-      <span>Progreso por campaña</span><span class="syd-m-section-arrow">›</span>
+      <span>Tu camino de inicio</span><span class="syd-m-section-arrow">›</span>
     </button>
-    <div class="section-title syd-m-hidden">Progreso por campaña</div>
+    <div class="section-title syd-m-hidden">Tu camino de inicio</div>
     <div class="prog-list syd-m-collapsible" id="prog-collapse">
       ${campProgress.map(c => {
         const pct = c.total ? Math.round((c.done / c.total) * 100) : 0;
@@ -249,8 +237,8 @@ async function renderProfile(progress, poleData, referralData) {
     </div>
     ` : `<div style="color:var(--muted);text-align:center;padding:30px">Completa tu primera misión para ver el historial.</div>`}
 
-    <!-- REFERRAL SECTION -->
-    ${referralData?.ref_code ? `
+    <!-- REFERIDOS: apagado durante el piloto (el registro pide invitación) -->
+    ${false && referralData?.ref_code ? `
     <div class="referral-card">
       <div class="section-title">🎁 Invita a un amigo</div>
       <p style="color:var(--muted);font-size:.85rem;margin-bottom:12px">

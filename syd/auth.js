@@ -1,7 +1,8 @@
 'use strict';
 const jwt = require('jsonwebtoken');
 
-const SECRET = process.env.SYD_JWT_SECRET || 'dev_secret_change_me';
+const SECRET = process.env.SYD_JWT_SECRET;
+if (!SECRET) throw new Error('Falta SYD_JWT_SECRET');
 const COOKIE = 'syd_token';
 const TTL = 60 * 60 * 24 * 7; // 7 days in seconds
 

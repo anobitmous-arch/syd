@@ -202,7 +202,7 @@ async function init() {
   checkTradeStatus();   // marca loop-trade
   loadLesson();         // carga lección del día
   loadRecent();         // también marca loop-lesson si hay algo hoy
-  loadReferral();       // carga código de referido
+  // loadReferral() apagado durante el piloto: el registro pide invitación
 }
 
 function renderShell() {
@@ -336,19 +336,19 @@ function renderShell() {
 
 async function loadCheckinStatus() {
   try {
-    const { done, checked_at } = await syd.checkinStatus();
-    renderCheckin(done, checked_at);
+    const { done, next_at } = await syd.checkinStatus();
+    renderCheckin(done, next_at);
   } catch {
     renderCheckin(false, null);
   }
 }
 
-function renderCheckin(done, checkedAt) {
+function renderCheckin(done, nextAt) {
   const wrap = document.getElementById('checkin-wrap');
   if (!wrap) return;
   if (done) {
     wrap.innerHTML = checkinDoneHTML();
-    startCountdown(checkedAt);
+    startCountdown(nextAt);
   } else {
     wrap.innerHTML = `
       <button class="btn-checkin" id="checkin-btn" onclick="doCheckin()">
@@ -361,23 +361,20 @@ function renderCheckin(done, checkedAt) {
 async function doCheckin() {
   const btn = document.getElementById('checkin-btn');
   if (btn) { btn.disabled = true; btn.textContent = '...'; }
-  let checkedAt = null;
   try {
     const res = await syd.dailyCheckin();
-    checkedAt = res.checked_at || new Date().toISOString();
     if (res.xp_earned > 0) {
       user.xp = (user.xp || 0) + res.xp_earned;
       user.bertcoins = (user.bertcoins || 0) + (res.coins_earned || 0);
+      user.streak = res.streak;
+      document.getElementById('streak-val').textContent = res.streak;
       updateXPDisplay();
       showToast(`+${res.xp_earned} XP · 🪙 +${res.coins_earned || 0} BRT — ¡Bonus diario!`);
     }
+    renderCheckin(true, res.next_at);
   } catch {
-    checkedAt = new Date().toISOString();
-  }
-  const wrap = document.getElementById('checkin-wrap');
-  if (wrap) {
-    wrap.innerHTML = checkinDoneHTML();
-    startCountdown(checkedAt);
+    renderCheckin(false, null);
+    showToast('No se pudo reclamar el bonus. Inténtalo de nuevo.');
   }
 }
 
@@ -390,11 +387,9 @@ function checkinDoneHTML() {
   `;
 }
 
-function startCountdown(checkedAt) {
+function startCountdown(nextAt) {
   if (countdownInterval) clearInterval(countdownInterval);
-  const expiresAt = checkedAt
-    ? new Date(checkedAt).getTime() + 24 * 3600 * 1000
-    : Date.now(); // fallback: expired immediately
+  const expiresAt = new Date(nextAt).getTime();
   const doTick = () => {
     const el = document.getElementById('checkin-timer');
     if (!el) { clearInterval(countdownInterval); return; }
@@ -425,7 +420,10 @@ async function loadNews() {
   try {
     const { news } = await syd.newsLatest();
     if (!news || !news.length) {
-      track.innerHTML = '<div class="news-card"><div class="news-empty">Sin noticias hoy. Vuelve mañana.</div></div>';
+      // Sin noticias recientes: fuera el bloque y su paso del día
+      document.querySelector('.news-section').style.display = 'none';
+      for (const id of ['loop-news', 'loop-div-1', 'mpill-news']) document.getElementById(id).style.display = 'none';
+      checkLoopComplete();
       return;
     }
     // Marcar Briefing como completado (hay noticias hoy)
@@ -538,6 +536,7 @@ function markLoopStep(stepId, divId) {
 
 function checkLoopComplete() {
   const allDone = ['loop-news', 'loop-trade', 'loop-lesson']
+    .filter(id => document.getElementById(id)?.style.display !== 'none')
     .every(id => document.getElementById(id)?.classList.contains('done'));
   const banner = document.getElementById('loop-complete');
   if (banner) banner.classList.toggle('show', allDone);
@@ -561,7 +560,7 @@ async function loadLesson() {
     const { submission } = await syd.nextLesson();
     currentLesson = submission;
     if (!submission) {
-      wrap.innerHTML = `<div class="lesson-card"><div class="lesson-all-done">✨ ¡Todo completado en tu polo! Explora otros polos en <a href="/syd/missions.html" style="color:var(--pole-color)">Aprende</a>.</div></div>`;
+      wrap.innerHTML = `<div class="lesson-card"><div class="lesson-all-done">✨ ¡Todo completado! Repasa tus lecciones en <a href="/syd/missions.html" style="color:var(--pole-color)">Aprende</a>.</div></div>`;
       markLoopStep('loop-lesson', 'loop-div-2');
       return;
     }
@@ -576,7 +575,7 @@ function renderLessonCard(s) {
   const opts = Array.isArray(s.quiz_options) ? s.quiz_options : [];
 
   const tipsHtml = tips.length
-    ? `<ul class="lesson-tips">${tips.map(t => `<li>${t}</li>`).join('')}</ul>`
+    ? `<ul class="lesson-tips">${tips.map(t => `<li>${tipText(t)}</li>`).join('')}</ul>`
     : '';
 
   const quizHtml = s.quiz_question && opts.length

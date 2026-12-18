@@ -14,12 +14,21 @@
   "riskUsd": 10,
   "qty": 0.21739130434782608,
   "costBps": 4.5,
-  "exitT": 1792515120,
-  "exitPx": 29565,
+  "exitT": 1791813600,
+  "exitPx": 30757,
   "exitReason": "SL",
-  "r": -27.51571086956522,
+  "r": -1.6026673913043479,
   "followed": null,
   "note": "",
-  "createdAt": "2026-10-12T13:39:25.602Z"
+  "createdAt": "2026-10-12T13:39:25.602Z",
+  "corrected": {
+   "at": "2026-12-18",
+   "why": "cerrada con una vela de 8 días después; la de la entrada (13:30-14:00 UTC) ya cerró bajo el stop",
+   "before": {
+    "exitT": 1792515120,
+    "exitPx": 29565,
+    "r": -27.51571086956522
+   }
+  }
  }
 ]

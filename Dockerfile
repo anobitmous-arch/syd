@@ -13,11 +13,12 @@ COPY syd ./syd
 COPY accounting ./accounting
 COPY bertrader ./bertrader
 COPY creamer ./creamer
+COPY berto ./berto
 COPY private ./private
 COPY public ./public
 
 # Data folder (mounted in VPS)
-RUN mkdir -p ./data ./flow ./gex ./journal
+RUN mkdir -p ./data ./flow ./gex ./journal ./berto-data
 
 ENV PORT=5177
 EXPOSE 5177

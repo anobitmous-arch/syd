@@ -5,7 +5,7 @@ import {
 import {
   annotate, simulate, buildProfile, dayProfiles, autoBinSize, tickSize, estimateDelta, nyParts, DEFAULTS, stats,
 } from './engine.js';
-import { resolveExit, liveExit, rAt, summary } from './journal.js';
+import { resolveExit, covers, SYNC_TFS, liveExit, rAt, summary } from './journal.js';
 
 const HL_INFO = 'https://api.hyperliquid.xyz/info';
 const HL_WS = 'wss://api.hyperliquid.xyz/ws';
@@ -602,6 +602,7 @@ async function enterPaper() {
   try {
     const t = await jrFetch('', 'POST', body);
     S.journal.push(t);
+    synced.add(t.id);
     for (const id of ['#jr-estado', '#jr-loc', '#jr-agr', '#jr-stop', '#jr-tp']) $(id).value = '';
     jrMsg('ok', `Dentro en papel a ${fmtPx(t.entry)}.`);
     renderJournal();
@@ -631,7 +632,7 @@ async function closePaper(t, exit) {
 
 function checkLiveExits(px, at) {
   for (const t of S.journal) {
-    if (t.exitT || t.coin !== S.sym.coin || at <= t.entryT) continue;
+    if (t.exitT || !synced.has(t.id) || t.coin !== S.sym.coin || at <= t.entryT) continue;
     const exit = liveExit(t, px, at);
     if (exit) closePaper(t, exit);
   }
@@ -650,19 +651,27 @@ function updateOpenR() {
   }
 }
 
-// Operaciones abiertas mientras la página estaba cerrada (o en otro mercado): velas de 1m.
+// Operaciones abiertas mientras la página estaba cerrada (o en otro mercado): el marco más fino
+// que llegue hasta la entrada. Hasta no haberlas repasado no se miran contra el precio en vivo.
+const synced = new Set();
 async function syncOpen() {
   for (const t of S.journal.filter((x) => !x.exitT)) {
     try {
-      const res = await fetch(HL_INFO, {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ type: 'candleSnapshot', req: { coin: t.coin, interval: '1m', startTime: t.entryT * 1000, endTime: Date.now() } }),
-      });
-      if (!res.ok) continue;
-      const bars = (await res.json()).map((k) => ({ t: k.t / 1000, o: +k.o, h: +k.h, l: +k.l, c: +k.c }));
-      // Solo velas ya cerradas: la última sigue formándose.
-      const exit = resolveExit(t, bars.filter((b) => b.t + 60 <= Date.now() / 1000));
-      if (exit) await closePaper(t, exit);
+      for (const [interval, step] of SYNC_TFS) {
+        const startTime = Math.floor(t.entryT / step) * step * 1000;
+        const res = await fetch(HL_INFO, {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ type: 'candleSnapshot', req: { coin: t.coin, interval, startTime, endTime: Date.now() } }),
+        });
+        if (!res.ok) break; // se reintenta en el siguiente minuto
+        const bars = (await res.json()).map((k) => ({ t: k.t / 1000, o: +k.o, h: +k.h, l: +k.l, c: +k.c }));
+        if (!covers(t, bars)) continue;
+        // Solo velas ya cerradas: la última sigue formándose.
+        const exit = resolveExit(t, bars.filter((b) => b.t + step <= Date.now() / 1000), step);
+        if (exit) await closePaper(t, exit);
+        else synced.add(t.id);
+        break;
+      }
     } catch { /* se reintenta en el siguiente minuto */ }
   }
 }

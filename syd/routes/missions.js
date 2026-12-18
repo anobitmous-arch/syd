@@ -22,6 +22,28 @@ router.get('/campaigns/:id', async (req, res) => {
   }
 });
 
+// GET /api/syd/path — camino de inicio: campañas comunes a todos, en orden y con su avance
+router.get('/path', requireAuth, async (req, res) => {
+  try {
+    const { rows } = await db.query(
+      `SELECT c.id, c.name, c.description, c.path_position,
+              COUNT(s.id)::int AS total,
+              COUNT(s.id) FILTER (WHERE EXISTS (SELECT 1 FROM user_progress up
+                WHERE up.user_id=$1 AND up.submission_id=s.id AND up.status='completed'))::int AS done
+       FROM campaigns c
+       JOIN missions m ON m.campaign_id = c.id
+       JOIN submissions s ON s.mission_id = m.id
+       WHERE c.path_position IS NOT NULL
+       GROUP BY c.id ORDER BY c.path_position`,
+      [req.user.id]
+    );
+    res.json(rows);
+  } catch (err) {
+    console.error('[syd] path error:', err.message);
+    res.status(500).json({ error: 'Error interno' });
+  }
+});
+
 // GET /api/syd/missions/:id — submissions de una misión
 router.get('/missions/:id', async (req, res) => {
   const id = parseInt(req.params.id);
@@ -87,11 +109,11 @@ router.post('/progress', requireAuth, async (req, res) => {
   }
 });
 
-// GET /api/syd/progress/next — siguiente lección no completada del polo del usuario
+// GET /api/syd/progress/next — siguiente lección pendiente: primero el camino de inicio, luego su polo
 router.get('/progress/next', requireAuth, async (req, res) => {
   try {
     const { rows: [user] } = await db.query('SELECT pole_id FROM users WHERE id=$1', [req.user.id]);
-    if (!user?.pole_id) return res.json({ submission: null });
+    if (!user) return res.json({ submission: null });
 
     const { rows } = await db.query(`
       SELECT s.id, s.name, s.description, s.content, s.tips, s.quiz_question, s.quiz_options, s.reward_xp,
@@ -99,11 +121,11 @@ router.get('/progress/next', requireAuth, async (req, res) => {
       FROM submissions s
       JOIN missions m ON s.mission_id = m.id
       JOIN campaigns c ON m.campaign_id = c.id
-      WHERE c.pole_id = $1
+      WHERE (c.path_position IS NOT NULL OR c.pole_id = $1)
         AND s.id NOT IN (
           SELECT submission_id FROM user_progress WHERE user_id=$2 AND status='completed'
         )
-      ORDER BY c.id, m.id, s.id
+      ORDER BY c.path_position NULLS LAST, c.id, m.id, s.id
       LIMIT 1
     `, [user.pole_id, req.user.id]);
 

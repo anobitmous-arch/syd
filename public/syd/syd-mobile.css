@@ -51,14 +51,15 @@
   }
 
   .wrap { padding: 0 14px; }
-  .page { padding: 16px 0 20px; }
+  .page { padding-top: 16px; padding-bottom: 20px; }
 
   /* ── BOTTOM NAV ── */
   .syd-bottom-nav {
     display: flex;
     position: fixed;
-    bottom: 0; left: 0; right: 0;
-    height: 60px;
+    top: auto; bottom: 0; left: 0; right: 0; /* las páginas fijan nav{top:0;padding;sticky} */
+    padding: 0;
+    height: calc(60px + env(safe-area-inset-bottom, 0px));
     background: #ffffff;
     border-top: 1px solid var(--m-border);
     box-shadow: 0 -4px 20px rgba(30,80,140,.10);
@@ -882,4 +883,25 @@
 /* Mobile: syd-m-hidden se oculta (el toggle lo reemplaza) */
 @media (max-width: 768px) {
   .syd-m-hidden { display: none !important; }
+}
+
+/* Inicio en móvil: la barra de XP y las insignias van debajo del nombre, no encima */
+@media (max-width: 768px) {
+  [data-page="home"] .user-card { flex-wrap: wrap; align-items: center; padding: 20px 18px 16px; margin: -16px -14px 18px; border-radius: 0 0 26px 26px; }
+  [data-page="home"] .xp-section { position: static; flex: 1 0 100%; }
+  [data-page="home"] .xp-bar { margin: 4px 0 8px; border-radius: 4px; }
+  [data-page="home"] .xp-label { display: flex; color: rgba(255,255,255,.85); margin-bottom: 0; }
+}
+@media (max-width: 768px) {
+  [data-page="missions"] .xp-chip, [data-page="missions"] .xp-chip strong { color: #fff; }
+}
+
+/* Textos claros que se perdían sobre el fondo claro del móvil */
+@media (max-width: 768px) {
+  .wt-sub strong, .mantra strong, .error-msg strong { color: var(--m-text); }
+  [data-page="index"] .hero-sub { color: var(--m-muted); }
+  [data-page="index"] .pole-card { background: var(--m-card); border-color: var(--m-border); }
+  [data-page="index"] .pole-desc { color: var(--m-muted); }
+  [data-page="profile"] .hero-card .xp-row, [data-page="profile"] .hero-card .xp-row span { color: #fff !important; }
+  [data-page="register"] .error { margin-bottom: 12px; }
 }

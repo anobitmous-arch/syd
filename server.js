@@ -128,6 +128,11 @@ app.get('/fabioModel/flow', (req, res) => {
 const { createGex } = require('./creamer/gex');
 app.get('/CreamerModel/gex', createGex(process.env.GEX_DIR || path.join(__dirname, 'gex')));
 
+// bertomodel: EMAs + MACD + caja de apertura + CRT sobre QQQ; calcula y guarda los trades en ./berto-data.
+const { createBerto } = require('./berto/service');
+app.get('/bertomodel/data', createBerto(process.env.BERTO_DIR || path.join(__dirname, 'berto-data')));
+app.get(/^\/bertomodel\/?$/i, (req, res, next) => (req.path === '/bertomodel/' ? next() : res.redirect('/bertomodel/')));
+
 app.use(express.static(path.join(__dirname, 'public')));
 
 // SPA fallback para la admin de gastos

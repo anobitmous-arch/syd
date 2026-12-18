@@ -96,7 +96,6 @@
 
 <script src="/syd/syd.js"></script>
 <script>
-const POLE_ICONS = {1:'🦙',2:'🦅',3:'🐯',4:'🦉'};
 let currentUser = null;
 
 async function doLogout() {
@@ -133,14 +132,12 @@ async function init() {
 }
 
 function renderPage() {
-  const m = poleById(currentUser.pole_id);
   document.getElementById('content').innerHTML = `
     <div class="page-header">
       <div class="page-title">
-        Comunidad ${POLE_ICONS[currentUser.pole_id] || '🌍'}
-        <span class="pole-pill" style="border-color:${m.color};color:${m.color}">${m.name}</span>
+        Comunidad
       </div>
-      <div class="page-sub">Comparte, pregunta y aprende con tu polo. Solo ven los miembros del Polo ${m.name}.</div>
+      <div class="page-sub">Un solo tablón para todos. Pregunta, cuenta qué has aprendido o publica el motivo de tu predicción.</div>
     </div>
 
     <div class="compose">
@@ -166,10 +163,7 @@ function updateCount() {
 async function loadPosts() {
   const list = document.getElementById('posts-list');
   try {
-    const posts = await syd.req ? undefined : null; // use direct fetch
-    const res = await fetch(`/api/syd/community/${currentUser.pole_id}`, { credentials: 'include' });
-    const posts2 = await res.json();
-    renderPosts(posts2, list);
+    renderPosts(await syd.req('GET', '/community'), list);
   } catch {
     list.innerHTML = '<div class="empty">Error cargando posts.</div>';
   }
@@ -177,7 +171,7 @@ async function loadPosts() {
 
 function renderPosts(posts, container) {
   if (!posts.length) {
-    container.innerHTML = '<div class="empty">Sé el primero en publicar en este polo.</div>';
+    container.innerHTML = '<div class="empty">Todavía no hay nada. Preséntate tú primero.</div>';
     return;
   }
   container.innerHTML = posts.map(p => `

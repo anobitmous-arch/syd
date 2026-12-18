@@ -154,9 +154,9 @@ router.post('/settle', async (req, res) => {
       );
     }
 
-    // Liquidar trades abiertos de ayer (colocados en la ventana 12:34:57–23:59:59)
+    // Liquidar lo abierto antes de hoy: normalmente ayer; más si algún día falló el cron
     const { rows: openTrades } = await db.query(
-      `SELECT * FROM wish_trades WHERE trade_date=CURRENT_DATE-1 AND status='open'`
+      `SELECT * FROM wish_trades WHERE trade_date<CURRENT_DATE AND status='open'`
     );
 
     let won = 0, lost = 0;

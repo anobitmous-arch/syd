@@ -18,16 +18,31 @@ const mailer = nodemailer.createTransport({
 });
 
 const router = Router();
+const INVITE = (process.env.SYD_INVITE_CODE || '').toUpperCase();
+const clean = (x) => (typeof x === 'string' ? x.trim() : '');
 
 // POST /api/syd/auth/register
 router.post('/register', async (req, res) => {
-  const { username, email, password, ref_code } = req.body;
-  if (!username || !email || !password)
+  const { password, ref_code, invite_code } = req.body;
+  const username = clean(req.body.username), email = clean(req.body.email).toLowerCase();
+  if (!username || !email || typeof password !== 'string')
     return res.status(400).json({ error: 'Faltan campos obligatorios' });
+  // Piloto: solo con invitación. Sin código configurado, el registro está cerrado.
+  if (!INVITE || clean(invite_code).toUpperCase() !== INVITE)
+    return res.status(403).json({ error: 'Código de invitación incorrecto' });
+  if (req.body.adult !== true)
+    return res.status(400).json({ error: 'El piloto es solo para mayores de 18 años' });
+  // Las páginas pintan el nombre como HTML: solo letras, números, espacio y . _ -
+  if (!/^[\p{L}\p{N}_. -]{2,30}$/u.test(username))
+    return res.status(400).json({ error: 'Nombre: de 2 a 30 letras, números, espacios o . _ -' });
+  if (!/^[^\s@<>"]+@[^\s@<>"]+\.[^\s@<>"]+$/.test(email) || email.length > 100)
+    return res.status(400).json({ error: 'Email inválido' });
+  if (password.length < 6)
+    return res.status(400).json({ error: 'La contraseña debe tener al menos 6 caracteres' });
 
   try {
     const exists = await db.query(
-      'SELECT id FROM users WHERE username=$1 OR email=$2',
+      'SELECT id FROM users WHERE LOWER(username)=LOWER($1) OR email=$2',
       [username, email]
     );
     if (exists.rows.length)
@@ -38,7 +53,7 @@ router.post('/register', async (req, res) => {
     if (ref_code) {
       const { rows: refRows } = await db.query(
         'SELECT id FROM users WHERE ref_code=$1',
-        [ref_code.toUpperCase()]
+        [String(ref_code).toUpperCase()]
       );
       if (refRows.length) referredBy = refRows[0].id;
     }
@@ -63,7 +78,8 @@ router.post('/register', async (req, res) => {
 
 // POST /api/syd/auth/login
 router.post('/login', async (req, res) => {
-  const { email, password } = req.body;
+  const { password } = req.body;
+  const email = clean(req.body.email).toLowerCase();
   if (!email || !password)
     return res.status(400).json({ error: 'Faltan campos obligatorios' });
 
@@ -104,7 +120,7 @@ router.get('/me', requireAuth, async (req, res) => {
   try {
     const { rows } = await db.query(
       `SELECT u.id, u.username, u.email, u.xp, u.level, u.bertcoins, u.streak,
-              u.pole_id, u.avatar_id, u.ref_code,
+              u.pole_id, u.avatar_id, u.ref_code, u.created_at,
               p.name AS pole_name, a.name AS avatar_name
        FROM users u
        LEFT JOIN poles p ON p.id = u.pole_id
@@ -147,7 +163,7 @@ router.post('/select', requireAuth, async (req, res) => {
 
 // POST /api/syd/auth/forgot — solicitar reset de contraseña
 router.post('/forgot', async (req, res) => {
-  const { email } = req.body;
+  const email = clean(req.body.email).toLowerCase();
   // Siempre responde OK para no revelar qué emails existen
   res.json({ ok: true, message: 'Si el email existe, recibirás el enlace de recuperación.' });
   if (!email) return;

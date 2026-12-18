@@ -6,18 +6,18 @@ const { requireAuth } = require('../auth');
 const router = Router();
 const DAILY_XP = 10;
 const DAILY_COINS = 10;
-const COOLDOWN_HOURS = 24;
+// El día cambia a medianoche en Madrid, no 24 h después del último bonus.
+const TODAY = `(NOW() AT TIME ZONE 'Europe/Madrid')::date`;
+const NEXT = `((${TODAY} + 1)::timestamp AT TIME ZONE 'Europe/Madrid')`;
 
 // GET /api/syd/daily-checkin — estado sin modificar nada
 router.get('/', requireAuth, async (req, res) => {
   try {
-    const { rows } = await db.query(
-      `SELECT id, created_at FROM daily_checkins
-       WHERE user_id=$1 AND created_at > NOW() - INTERVAL '${COOLDOWN_HOURS} hours'
-       ORDER BY created_at DESC LIMIT 1`,
+    const { rows: [r] } = await db.query(
+      `SELECT EXISTS (SELECT 1 FROM daily_checkins WHERE user_id=$1 AND checked_date=${TODAY}) AS done, ${NEXT} AS next_at`,
       [req.user.id]
     );
-    res.json({ done: rows.length > 0, checked_at: rows[0]?.created_at || null });
+    res.json(r);
   } catch (err) {
     res.status(500).json({ error: 'Error interno' });
   }
@@ -27,36 +27,25 @@ router.get('/', requireAuth, async (req, res) => {
 router.post('/', requireAuth, async (req, res) => {
   const userId = req.user.id;
   try {
-    const { rows } = await db.query(
-      `SELECT id, created_at FROM daily_checkins
-       WHERE user_id=$1 AND created_at > NOW() - INTERVAL '${COOLDOWN_HOURS} hours'
-       ORDER BY created_at DESC LIMIT 1`,
+    // El índice único (user_id, checked_date) evita el doble bonus con dos clics a la vez.
+    const { rows: [ins] } = await db.query(
+      `INSERT INTO daily_checkins (user_id, checked_date) VALUES ($1, ${TODAY})
+       ON CONFLICT (user_id, checked_date) DO NOTHING RETURNING id, ${NEXT} AS next_at`,
       [userId]
     );
-    if (rows.length) {
-      return res.json({ xp_earned: 0, already_done: true, checked_at: rows[0].created_at });
+    if (!ins) {
+      const { rows: [r] } = await db.query(`SELECT ${NEXT} AS next_at`);
+      return res.json({ xp_earned: 0, already_done: true, next_at: r.next_at });
     }
-    const inserted = await db.query(
-      `INSERT INTO daily_checkins (user_id, checked_date) VALUES ($1, CURRENT_DATE) RETURNING id, created_at`,
-      [userId]
-    );
-    const checkinId = inserted.rows[0].id;
+    const checkinId = ins.id;
 
-    // Calcular streak
     const { rows: [uc] } = await db.query(
-      'SELECT streak, last_checkin_date FROM users WHERE id=$1', [userId]
+      `SELECT CASE WHEN last_checkin_date = ${TODAY} - 1 THEN COALESCE(streak, 0) + 1 ELSE 1 END AS streak FROM users WHERE id=$1`, [userId]
     );
-    let newStreak = 1;
-    if (uc.last_checkin_date) {
-      const lastStr = new Date(uc.last_checkin_date).toISOString().split('T')[0];
-      const yesterday = new Date();
-      yesterday.setUTCDate(yesterday.getUTCDate() - 1);
-      const yStr = yesterday.toISOString().split('T')[0];
-      if (lastStr === yStr) newStreak = (uc.streak || 0) + 1;
-    }
+    const newStreak = uc.streak;
 
     await db.query(
-      `UPDATE users SET xp=xp+$1, bertcoins=bertcoins+$2, streak=$3, last_checkin_date=CURRENT_DATE WHERE id=$4`,
+      `UPDATE users SET xp=xp+$1, bertcoins=bertcoins+$2, streak=$3, last_checkin_date=${TODAY} WHERE id=$4`,
       [DAILY_XP, DAILY_COINS, newStreak, userId]
     );
     await db.query(
@@ -105,7 +94,7 @@ router.post('/', requireAuth, async (req, res) => {
       }
     }
 
-    res.json({ xp_earned: DAILY_XP, coins_earned: DAILY_COINS, streak: newStreak, already_done: false, checked_at: inserted.rows[0].created_at, referral_bonus: referralBonus });
+    res.json({ xp_earned: DAILY_XP, coins_earned: DAILY_COINS, streak: newStreak, already_done: false, next_at: ins.next_at, referral_bonus: referralBonus });
   } catch (err) {
     console.error('[syd] checkin error:', err.message);
     res.status(500).json({ error: 'Error interno' });

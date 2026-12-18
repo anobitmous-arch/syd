@@ -16,13 +16,13 @@ function requireAdmin(req, res, next) {
 router.get('/stats', requireAdmin, async (req, res) => {
   try {
     const [users, dau, trades, checkins, lessons, topUsers, recentRegistrations] = await Promise.all([
-      db.query('SELECT COUNT(*) AS total FROM users'),
+      db.query('SELECT COUNT(*) AS total FROM users WHERE NOT is_test'),
       db.query(`SELECT COUNT(DISTINCT user_id) AS dau FROM daily_checkins WHERE created_at > NOW() - INTERVAL '24 hours'`),
       db.query(`SELECT COUNT(*) AS total, COUNT(*) FILTER(WHERE status='won') AS won, COUNT(*) FILTER(WHERE status='lost') AS lost, COUNT(*) FILTER(WHERE status='open') AS open FROM wish_trades`),
       db.query('SELECT COUNT(*) AS total FROM daily_checkins'),
       db.query(`SELECT COUNT(*) AS total FROM user_progress WHERE status='completed'`),
       db.query(`SELECT u.username, u.xp, u.bertcoins, u.streak, u.pole_id, u.created_at::date AS joined
-                FROM users u ORDER BY u.xp DESC LIMIT 10`),
+                FROM users u WHERE NOT u.is_test ORDER BY u.xp DESC LIMIT 10`),
       db.query(`SELECT username, email, created_at::date AS joined FROM users ORDER BY created_at DESC LIMIT 5`),
     ]);
 

@@ -183,58 +183,59 @@ function renderMissions() {
     </div>
   `;
 
-  if (!user.pole_id) {
-    html += `
-      <div class="no-pole-banner">
-        <p>Aún no has completado el cuestionario de polo.</p>
-        <a class="btn-setup" href="/syd/setup.html">Completar perfil →</a>
-      </div>
-    `;
-  } else {
-    html += `
-      <div class="section-header">
-        <div>
-          <div class="section-title">Contenido del Polo ${m.name}</div>
-          <div class="section-sub">${m.label} — Completa lecciones para ganar XP y BRT</div>
-        </div>
-      </div>
-      <div class="campaigns-list" id="campaigns-list">
-        <div class="loading-wrap"><div class="spinner"></div></div>
-      </div>
-    `;
-  }
-
+  html += `
+    <div class="section-header"><div>
+      <div class="section-title">Tu camino de inicio</div>
+      <div class="section-sub">12 lecciones cortas, en orden. Con una al día, en menos de dos semanas.</div>
+    </div></div>
+    <div class="campaigns-list" id="path-list"><div class="loading-wrap"><div class="spinner"></div></div></div>
+    <div class="section-header" style="margin-top:28px"><div>
+      <div class="section-title">Más lecciones</div>
+      <div class="section-sub">Para seguir cuando termines el camino.</div>
+    </div></div>
+    <div class="campaigns-list" id="campaigns-list"><div class="loading-wrap"><div class="spinner"></div></div></div>
+  `;
   document.getElementById('content').innerHTML = html;
-  if (user.pole_id) loadCampaigns(user.pole_id);
+  loadPath();
+  loadCampaigns(user.pole_id || 5);
+}
+
+const campCard = (c, icon, progress) => `
+  <div class="camp-card" id="camp-${c.id}">
+    <div class="camp-header" onclick="toggleCampaign(${c.id})">
+      <div class="camp-icon">${icon}</div>
+      <div class="camp-info">
+        <div class="camp-name">${c.name}</div>
+        <div class="camp-desc">${c.description || ''}</div>
+      </div>
+      <div class="camp-progress-wrap" id="camp-prog-${c.id}">${progress}</div>
+      <span class="camp-arrow">▶</span>
+    </div>
+    <div class="missions-body" id="missions-${c.id}">
+      <div style="color:var(--muted);font-size:.85rem;padding:8px 0">Cargando...</div>
+    </div>
+  </div>
+`;
+
+async function loadPath() {
+  const list = document.getElementById('path-list');
+  try {
+    const steps = await syd.path();
+    list.innerHTML = steps.map(c => campCard(c, c.done === c.total ? '✅' : c.path_position, `${c.done}/${c.total}`)).join('');
+    const next = steps.find(c => c.done < c.total);
+    if (next) toggleCampaign(next.id);
+  } catch {
+    list.innerHTML = '<div class="empty">No se pudo cargar el camino. Recarga la página.</div>';
+  }
 }
 
 async function loadCampaigns(poleId) {
   const list = document.getElementById('campaigns-list');
   try {
-    const pole = await syd.pole(poleId);
-    const campaigns = pole.campaigns || [];
-    if (!campaigns.length) {
-      list.innerHTML = '<div class="empty">Próximamente más campañas en este polo.</div>';
-      return;
-    }
-    list.innerHTML = campaigns.map(c => `
-      <div class="camp-card" id="camp-${c.id}">
-        <div class="camp-header" onclick="toggleCampaign(${c.id})">
-          <div class="camp-icon">🗺️</div>
-          <div class="camp-info">
-            <div class="camp-name">${c.name}</div>
-            <div class="camp-desc">${c.description || ''}</div>
-          </div>
-          <div class="camp-progress-wrap" id="camp-prog-${c.id}">—</div>
-          <span class="camp-arrow">▶</span>
-        </div>
-        <div class="missions-body" id="missions-${c.id}">
-          <div style="color:var(--muted);font-size:.85rem;padding:8px 0">Cargando misiones...</div>
-        </div>
-      </div>
-    `).join('');
+    const { campaigns = [] } = await syd.pole(poleId);
+    list.innerHTML = campaigns.map(c => campCard(c, '📘', '')).join('') || '<div class="empty">Próximamente.</div>';
   } catch {
-    list.innerHTML = '<div class="empty">Error cargando campañas.</div>';
+    list.innerHTML = '<div class="empty">Error cargando lecciones.</div>';
   }
 }
 
@@ -329,7 +330,7 @@ function renderSubCard(s, done, missionId) {
       <div class="sub-section-label">Definición</div>
       <div class="sub-content-text">${s.content}</div>
     </div>
-    ${tips.length ? `<div class="sub-section"><div class="sub-section-label">3 claves</div><ul class="tips-list">${tips.map(t=>`<li>${t}</li>`).join('')}</ul></div>` : ''}
+    ${tips.length ? `<div class="sub-section"><div class="sub-section-label">3 claves</div><ul class="tips-list">${tips.map(t=>`<li>${tipText(t)}</li>`).join('')}</ul></div>` : ''}
     ${s.quiz_question && opts.length ? `
     <div class="sub-section">
       <div class="sub-section-label">Test</div>

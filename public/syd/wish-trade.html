@@ -227,7 +227,7 @@ function buildShell() {
   return `
     <div class="wt-header">
       <div class="wt-title">⚡ Wish-Trade <span class="wt-badge">BETA</span></div>
-      <div class="wt-sub">Predice el movimiento. Settlement exacto a las <strong>12:34:56 UTC</strong>. Acierta y dobla tus BRT.</div>
+      <div class="wt-sub">Predice el movimiento. Se resuelve <strong>al día siguiente</strong>, a primera hora de la tarde. Son puntos, no dinero.</div>
     </div>
 
     <div class="coin-tabs" id="coin-tabs">
@@ -326,7 +326,7 @@ function connectWS(symbol) {
   livews.onmessage = (e) => {
     const d = JSON.parse(e.data);
     if (d.s !== symbol + 'USDT') return;
-    renderPrice(symbol, parseFloat(d.c), parseFloat(d.P));
+    renderPrice(symbol, parseFloat(d.c), (d.c / d.o - 1) * 100);
   };
   livews.onerror = () => { livews = null; };
 }
@@ -646,7 +646,7 @@ function renderHistory(trades) {
   el.innerHTML = trades.map(t => {
     const m = COIN_META[t.symbol] || { color: '#fff', sym: t.symbol };
     const dirIcon = t.direction === 'LONG' ? '📈' : '📉';
-    const statusIcon = t.status === 'won' ? '✅' : t.status === 'lost' ? '❌' : '⏳';
+    const statusIcon = t.status === 'won' ? '✅' : t.status === 'lost' ? '❌' : t.status === 'void' ? '↩️' : '⏳';
     const resultColor = t.status === 'won' ? 'var(--green)' : t.status === 'lost' ? 'var(--red)' : 'var(--muted)';
     const resultText = t.status === 'won'
       ? `+${t.payout} BRT`

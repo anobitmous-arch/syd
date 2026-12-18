@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="robots" content="noindex" />
+  <title>Berto Model — QQQ</title>
+  <meta name="description" content="Estrategia de EMAs, MACD, caja de apertura y CRT sobre QQQ, con sus entradas, salidas e historial." />
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+  <style>
+    :root {
+      --bg: #070d12; --panel: #0c1620; --panel-2: #101d29; --text: #e4eff8; --muted: #7a9ab8;
+      --border: #1b2a38; --grid: #0f1b26; --green: #2ee59d; --red: #ff6b6b; --blue: #5baeff;
+      --orange: #ff9f43; --gray: #8b9bb0;
+      --e8: #f4f7fa; --e21: #ffd166; --e60: #c792ea; --e140: #7c6bd6;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    }
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, Arial; background: var(--bg); color: var(--text); font-size: 14px; line-height: 1.5; }
+    .wrap { max-width: 1280px; margin: 0 auto; padding: 14px 16px 48px; }
+    header { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
+    h1 { font-size: 18px; font-weight: 650; }
+    #price { font-family: var(--mono); font-size: 16px; }
+    #status { margin-left: auto; display: inline-flex; align-items: center; gap: 8px; font-size: 12px; color: var(--muted); border: 1px solid var(--border); border-radius: 999px; padding: 4px 12px; }
+    #status::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: var(--gray); }
+    #status[data-kind="live"]::before { background: var(--green); }
+    #status[data-kind="error"]::before { background: var(--red); }
+    .chart-wrap { height: clamp(420px, 66vh, 720px); border: 1px solid var(--border); border-radius: 10px; background: var(--panel); overflow: hidden; }
+    #chart { height: 100%; }
+    .keys { display: flex; gap: 4px 16px; flex-wrap: wrap; margin: 8px 2px 16px; color: var(--muted); font-size: 12px; }
+    .keys i { display: inline-block; width: 14px; height: 3px; margin-right: 6px; vertical-align: 3px; background: var(--c); }
+    .keys i.dot { width: 10px; height: 10px; border-radius: 50%; vertical-align: -1px; }
+    .card { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 14px 16px; min-width: 0; margin-bottom: 14px; }
+    h2 { font-size: 15px; font-weight: 600; }
+    .head { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; margin-bottom: 12px; }
+    .now { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 14px 28px; }
+    .now h3 { font-size: 13px; color: var(--c); }
+    .now .what { font-size: 16px; font-weight: 600; margin: 2px 0 6px; }
+    .now ul { list-style: none; font-size: 13px; color: var(--muted); }
+    .now li::before { content: '·'; display: inline-block; width: 18px; font-family: var(--mono); }
+    .now li.ok { color: var(--text); } .now li.ok::before { content: '✓'; color: var(--green); }
+    .now li.no::before { content: '✗'; color: var(--red); }
+    .seg { display: inline-flex; border: 1px solid var(--border); border-radius: 6px; overflow: hidden; }
+    button { background: transparent; color: var(--muted); border: 0; padding: 6px 12px; font: inherit; font-size: 13px; cursor: pointer; }
+    .seg button + button { border-left: 1px solid var(--border); }
+    button[aria-pressed="true"] { background: var(--panel-2); color: var(--text); }
+    button:disabled { opacity: .35; cursor: default; }
+    button:focus-visible, tr:focus-visible { outline: 2px solid var(--blue); outline-offset: -2px; }
+    #period { font-family: var(--mono); font-size: 13px; min-width: 130px; text-align: center; }
+    .scroll { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; font-family: var(--mono); font-size: 12.5px; }
+    th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--border); white-space: nowrap; }
+    th { color: var(--muted); font-weight: 500; }
+    .n { text-align: right; }
+    #list tbody tr { cursor: pointer; } #list tbody tr:hover { background: var(--panel-2); }
+    .pos { color: var(--green); } .neg { color: var(--red); }
+    .trend { color: var(--blue); } .retro { color: var(--orange); }
+    #reading { margin: 12px 0; max-width: 80ch; }
+    .note { color: var(--muted); font-size: 12.5px; max-width: 90ch; margin-top: 10px; }
+    details summary { cursor: pointer; font-weight: 600; }
+    details ul { padding-left: 18px; margin-top: 8px; max-width: 85ch; color: #c7d6e4; } details li { margin-top: 5px; }
+    @media (max-width: 640px) { #status { margin-left: 0; } .chart-wrap { height: 60vh; } }
+  </style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>Berto Model</h1><span id="price">QQQ</span>
+    <span id="status" role="status">Cargando…</span>
+  </header>
+
+  <div class="chart-wrap"><div id="chart"></div></div>
+  <div class="keys">
+    <span><i style="--c:var(--e8)"></i>EMA 8</span><span><i style="--c:var(--e21)"></i>21</span>
+    <span><i style="--c:var(--e60)"></i>60</span><span><i style="--c:var(--e140)"></i>140</span>
+    <span><i style="--c:var(--green)"></i>Caja (primeros 5 min)</span><span><i style="--c:var(--gray)"></i>Rango CRT (1 h anterior)</span>
+    <span><i class="dot" style="--c:var(--blue)"></i>Tendencia</span><span><i class="dot" style="--c:var(--orange)"></i>Retroceso</span>
+    <span>Flecha = entrada, círculo = salida con su resultado</span>
+  </div>
+
+  <section class="card">
+    <div class="head"><h2>Ahora</h2><span id="now-t" class="note" style="margin:0"></span></div>
+    <div class="now">
+      <div style="--c:var(--blue)"><h3>Tendencia</h3><p class="what" id="t-what">—</p><ul id="t-list"></ul></div>
+      <div style="--c:var(--orange)"><h3>Retroceso</h3><p class="what" id="r-what">—</p><ul id="r-list"></ul></div>
+    </div>
+    <div id="skipped"></div>
+  </section>
+
+  <section class="card">
+    <div class="head">
+      <h2>Historial</h2>
+      <div class="seg" id="seg"><button data-p="day">Día</button><button data-p="week">Semana</button><button data-p="month">Mes</button></div>
+      <div class="seg" style="align-items:center"><button id="back" aria-label="Periodo anterior">‹</button><span id="period"></span><button id="fwd" aria-label="Periodo siguiente">›</button></div>
+    </div>
+    <div class="scroll"><table id="sum"><thead><tr><th>Grupo</th><th class="n">Trades</th><th class="n">Acierto</th><th class="n">Total</th><th class="n">Media</th><th class="n">Mejor</th><th class="n">Peor</th></tr></thead><tbody></tbody></table></div>
+    <p id="reading"></p>
+    <div class="scroll"><table id="list"><thead><tr><th>Entrada</th><th>Grupo</th><th>Lado</th><th class="n">Resultado</th><th>Señal</th><th class="n">Precio</th><th class="n">Stop</th><th>Salida</th><th class="n">Precio</th><th>Motivo</th><th>Origen</th></tr></thead><tbody></tbody></table></div>
+    <p class="note">1R es lo que se arriesga entre la entrada y el stop. Los resultados descuentan un 0,01 % por lado. «Reconstruido»: calculado después con velas pasadas, no señalado en el momento. Pulsa un trade para verlo en el gráfico.</p>
+  </section>
+
+  <details class="card">
+    <summary>Las reglas</summary>
+    <ul>
+      <li><b class="trend">Tendencia.</b> Una vela de 5 min cierra fuera de la caja o del rango CRT, con las EMAs 8/21/60/140 en orden y el MACD a favor. Stop al otro lado de esa vela. Salida cuando la EMA 8 cruza la 21 en contra.</li>
+      <li><b class="retro">Retroceso.</b> La mecha sale del extremo y el cuerpo queda dentro (barrido de liquidez o Turtle Soup). Se entra si el MACD cruza hacia dentro en esa vela o en las 3 siguientes. Stop detrás de la mecha y objetivo en el extremo contrario.</li>
+      <li>Se entra al cierre de la vela de señal, con una posición por grupo como máximo. Todo se cierra 5 minutos antes del fin de la sesión.</li>
+      <li>Las horas son de Madrid: la sesión va de 15:30 a 22:00, salvo las semanas de marzo y otoño en que el cambio de hora no coincide con el de EE. UU. (14:30 a 21:00).</li>
+      <li>No hay trade si el stop queda tan cerca que los costes se comen más de media R.</li>
+      <li>La primera hora solo cuenta la caja: todavía no hay vela de 1 h anterior en el día.</li>
+    </ul>
+    <p class="note">Simulación con fines de estudio. No ejecuta órdenes ni es una recomendación de inversión.</p>
+  </details>
+</div>
+<script type="module" src="app.js"></script>
+</body>
+</html>

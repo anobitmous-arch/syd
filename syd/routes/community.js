@@ -5,28 +5,26 @@ const { requireAuth } = require('../auth');
 
 const router = Router();
 
-// GET /api/syd/community/:pole_id — posts del polo con autor y conteo de comentarios
-router.get('/:pole_id', async (req, res) => {
-  const pole_id = parseInt(req.params.pole_id);
+// GET /api/syd/community — tablón único: todos los posts (los polos se separarán cuando haya gente)
+router.get('/', requireAuth, async (req, res) => {
   try {
     const { rows } = await db.query(
       `SELECT p.id, p.content, p.created_at,
               u.username, u.avatar_id,
               a.name AS avatar_name,
               u.pole_id AS author_pole_id,
-              COUNT(c.id)::int AS comment_count
+              (SELECT COUNT(*)::int FROM comments c WHERE c.post_id = p.id) AS comment_count
        FROM posts p
        JOIN users u ON u.id = p.user_id
        LEFT JOIN avatars a ON a.id = u.avatar_id
-       LEFT JOIN comments c ON c.post_id = p.id
-       WHERE p.pole_id = $1
-       GROUP BY p.id, u.username, u.avatar_id, a.name, u.pole_id
+       WHERE NOT u.is_test OR u.id = $1
        ORDER BY p.created_at DESC
        LIMIT 50`,
-      [pole_id]
+      [req.user.id]
     );
     res.json(rows);
   } catch (err) {
+    console.error('[syd] community error:', err.message);
     res.status(500).json({ error: 'Error interno' });
   }
 });
@@ -55,7 +53,7 @@ router.post('/', requireAuth, async (req, res) => {
 });
 
 // GET /api/syd/community/post/:id — post con comentarios
-router.get('/post/:id', async (req, res) => {
+router.get('/post/:id', requireAuth, async (req, res) => {
   const id = parseInt(req.params.id);
   try {
     const postRes = await db.query(

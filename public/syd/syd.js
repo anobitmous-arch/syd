@@ -1,5 +1,6 @@
 // SYD API client — shared across all pages
 const API = '/api/syd';
+document.documentElement.dataset.page = location.pathname.split('/').pop().replace('.html', '') || 'index';
 
 // Inject mobile CSS (light theme, bottom nav)
 (function () {
@@ -22,6 +23,7 @@ async function req(method, path, body) {
 }
 
 const syd = {
+  req,
   me: () => req('GET', '/auth/me'),
   register: (b) => req('POST', '/auth/register', b),
   login: (b) => req('POST', '/auth/login', b),
@@ -41,6 +43,7 @@ const syd = {
   wishTradeToday:   ()  => req('GET',  '/wish-trade/today'),
   wishTradeTrade:   (b) => req('POST', '/wish-trade/trade', b),
   wishTradeHistory: ()  => req('GET',  '/wish-trade/history'),
+  path: () => req('GET', '/path'),
   nextLesson: () => req('GET', '/progress/next'),
   referrals: () => req('GET', '/auth/referrals'),
 };
@@ -85,7 +88,7 @@ function initBottomNav(poleId) {
       <span class="syd-bnav-icon">⚡</span><span class="syd-bnav-label">Trade</span>
     </a>
     <a href="/syd/community.html" class="syd-bnav-item${a('community')}">
-      <span class="syd-bnav-icon">👥</span><span>Polo</span>
+      <span class="syd-bnav-icon">👥</span><span>Comunidad</span>
     </a>
     <a href="/syd/profile.html" class="syd-bnav-item${a('profile')}">
       <span class="syd-bnav-icon">👤</span><span>Perfil</span>
@@ -112,6 +115,9 @@ function xpToLevel(xp) {
   const progress = xp % 100;
   return { level, progress };
 }
+
+// Los consejos del Jardín y del Cielo vienen como {text}; los demás, como texto.
+const tipText = (t) => (typeof t === 'string' ? t : t?.text || '');
 
 function showError(el, msg) {
   el.textContent = msg;
